@@ -1,0 +1,109 @@
+local player = game.Players.LocalPlayer
+local UIS = game:GetService("UserInputService")
+local RS = game:GetService("RunService")
+
+-- GUI
+local gui = Instance.new("ScreenGui")
+gui.Parent = player:WaitForChild("PlayerGui")
+
+local frame = Instance.new("Frame", gui)
+frame.Size = UDim2.new(0, 220, 0, 120)
+frame.Position = UDim2.new(0, 20, 0, 20)
+frame.BackgroundColor3 = Color3.fromRGB(255, 255, 102) -- vàng chuối
+frame.BorderSizePixel = 0
+frame.Active = true
+frame.Draggable = true
+Instance.new("UICorner", frame).CornerRadius = UDim.new(0, 8)
+
+local toggleBtn = Instance.new("TextButton", frame)
+toggleBtn.Size = UDim2.new(1, -20, 0, 40)
+toggleBtn.Position = UDim2.new(0, 10, 0, 10)
+toggleBtn.BackgroundColor3 = Color3.fromRGB(255, 200, 0)
+toggleBtn.Text = "🚀 Fly: OFF"
+toggleBtn.TextColor3 = Color3.fromRGB(0, 0, 0)
+toggleBtn.TextSize = 18
+toggleBtn.Font = Enum.Font.SourceSansBold
+Instance.new("UICorner", toggleBtn).CornerRadius = UDim.new(0, 6)
+
+local speedBox = Instance.new("TextBox", frame)
+speedBox.Size = UDim2.new(1, -20, 0, 30)
+speedBox.Position = UDim2.new(0, 10, 0, 60)
+speedBox.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+speedBox.Text = "50"
+speedBox.TextSize = 18
+speedBox.TextColor3 = Color3.fromRGB(0, 0, 0)
+speedBox.Font = Enum.Font.SourceSans
+speedBox.ClearTextOnFocus = false
+Instance.new("UICorner", speedBox).CornerRadius = UDim.new(0, 5)
+
+-- Biến điều khiển
+local speed = 50
+local flying = false
+local bodyGyro, bodyVelocity
+local connection
+
+speedBox.FocusLost:Connect(function()
+    local num = tonumber(speedBox.Text)
+    if num then
+        speed = math.clamp(num, 0, 100)
+        speedBox.Text = tostring(speed)
+    else
+        speedBox.Text = tostring(speed)
+    end
+end)
+
+local function setFlying(state)
+    local char = player.Character or player.CharacterAdded:Wait()
+    local hrp = char:WaitForChild("HumanoidRootPart")
+    local hum = char:FindFirstChildOfClass("Humanoid")
+
+    if state then
+        if hum then hum.PlatformStand = true end
+
+        bodyGyro = Instance.new("BodyGyro", hrp)
+        bodyGyro.P = 9e4
+        bodyGyro.MaxTorque = Vector3.new(9e9, 9e9, 9e9)
+        bodyGyro.CFrame = hrp.CFrame
+
+        bodyVelocity = Instance.new("BodyVelocity", hrp)
+        bodyVelocity.Velocity = Vector3.new(0,0,0)
+        bodyVelocity.MaxForce = Vector3.new(9e9, 9e9, 9e9)
+
+        connection = RS.RenderStepped:Connect(function()
+            local move = Vector3.new(0,0,0)
+            local cf = hrp.CFrame
+
+            -- PC điều khiển
+            if UIS:IsKeyDown(Enum.KeyCode.W) then move += cf.LookVector end
+            if UIS:IsKeyDown(Enum.KeyCode.S) then move -= cf.LookVector end
+            if UIS:IsKeyDown(Enum.KeyCode.A) then move -= cf.RightVector end
+            if UIS:IsKeyDown(Enum.KeyCode.D) then move += cf.RightVector end
+            if UIS:IsKeyDown(Enum.KeyCode.Space) then move += Vector3.new(0,1,0) end
+            if UIS:IsKeyDown(Enum.KeyCode.LeftControl) then move -= Vector3.new(0,1,0) end
+
+            -- Mobile joystick: Y điều khiển độ cao, X điều khiển ngang
+            local moveDir = hum.MoveDirection
+            if moveDir.Magnitude > 0 then
+                -- Dùng Y của joystick để bay lên/xuống
+                move = (cf.LookVector * moveDir.Z) + (cf.RightVector * moveDir.X) + (Vector3.new(0, moveDir.Z, 0) * 0.5)
+            end
+
+            bodyGyro.CFrame = cf
+            bodyVelocity.Velocity = move * speed
+        end)
+
+        flying = true
+        toggleBtn.Text = "🛫 Fly: ON"
+    else
+        if hum then hum.PlatformStand = false end
+        if bodyGyro then bodyGyro:Destroy() end
+        if bodyVelocity then bodyVelocity:Destroy() end
+        if connection then connection:Disconnect() end
+        flying = false
+        toggleBtn.Text = "🚀 Fly: OFF"
+    end
+end
+
+toggleBtn.MouseButton1Click:Connect(function()
+    setFlying(not flying)
+end)
